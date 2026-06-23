@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ひらがな麻雀（マイ辞書・自動セーブ版）</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: #2c3e50;
+            color: white;
+            text-align: center;
+            padding: 10px;
+            margin: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        h1 { font-size: 20px; margin: 10px 0; color: #ecf0f1; }
+        .game-container {
+            max-width: 450px;
+            margin: 0 auto;
+            background: #34495e;
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            margin-bottom: 20px;
+        }
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 13px;
+            margin-bottom: 10px;
+            color: #bdc3c7;
+        }
+        .deck-count { font-weight: bold; }
+        .deck-count.warn { color: #e74c3c; animation: pulse 1s infinite alternate; }
+        .area-title { font-size: 13px; color: #bdc3c7; margin: 5px 0; text-align: left; padding-left: 5px; }
+
+        .hand-row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .tile-block {
+            flex: 1;
+            background: #23313f;
+            padding: 6px;
+            border-radius: 8px;
+            min-height: 55px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 4px;
+            border: 1px dashed #7f8c8d;
+            position: relative;
+        }
+        .tile-block.valid-block { border-color: #2ecc71; background: #1a3a2a; }
+        .tile-block.invalid-block { border-color: #e74c3c; background: #3a1a1a; }
+        .block-label {
+            font-size: 10px;
+            color: #bdc3c7;
+            position: absolute;
+            top: -8px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #34495e;
+            padding: 0 4px;
+            white-space: nowrap;
+        }
+        .tile-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 6px;
+            min-height: 55px;
+            padding: 8px;
+            background: #23313f;
+            border-radius: 8px;
+            margin-bottom: 5px;
+        }
+        .player-hand-zone {
+            background: #1e2732;
+            padding: 12px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+        }
+
+        /* ---- タイル ---- */
+        .tile {
+            width: 38px;
+            height: 52px;
+            background: #f1c40f;
+            color: #2c3e50;
+            font-size: 22px;
+            font-weight: bold;
+            line-height: 52px;
+            border-radius: 5px;
+            cursor: grab;
+            box-shadow: 0 4px #d35400;
+            touch-action: none;
+            transition: transform 0.1s, box-shadow 0.1s;
+            text-align: center;
+        }
+        .tile:active { cursor: grabbing; }
+        .tile.selected {
+            border: 3px solid #e74c3c;
+            transform: translateY(-6px);
+            box-shadow: 0 8px #d35400;
+        }
+        .tile.tap-target {
+            border: 3px solid #3498db;
+            animation: pulse 0.6s infinite alternate;
+        }
+        .sortable-ghost { opacity: 0.4; }
+        .cpu-tile { background: #2980b9; box-shadow: 0 4px #1f3a52; color: #2980b9; cursor: default; }
+
+        /* ---- 捨て牌エリア ---- */
+        .river {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px;
+            background: #1a252f;
+            min-height: 45px;
+            padding: 6px;
+            border-radius: 6px;
+            margin-bottom: 15px;
+        }
+        .river .tile {
+            width: 25px;
+            height: 35px;
+            font-size: 14px;
+            line-height: 35px;
+            background: #ecf0f1;
+            color: #2c3e50;
+            box-shadow: 0 2px #bdc3c7;
+            cursor: default;
+        }
+        .river .latest-discard {
+            background: #e67e22 !important;
+            color: white !important;
+            box-shadow: 0 2px #d35400 !important;
+            cursor: pointer !important;
+            animation: pulse 1s infinite alternate;
+        }
+        @keyframes pulse { 0% { transform: scale(1); } 100% { transform: scale(1.05); } }
+
+        /* ---- ボタン ---- */
+        .action-zone {
+            border-top: 2px dashed #7f8c8d;
+            padding-top: 10px;
+        }
+        .btn-group {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        button {
+            color: white;
+            border: none;
+            padding: 8px 14px;
+            font-size: 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:active { transform: translateY(2px); }
+        button:disabled { background: #95a5a6 !important; box-shadow: none !important; cursor: not-allowed; }
+        .tsumo-btn { background: #2ecc71; box-shadow: 0 4px #27ae60; }
+        .discard-btn { background: #e74c3c; box-shadow: 0 4px #c0392b; }
+        .agari-btn { background: #e67e22; box-shadow: 0 4px #d35400; }
+        .mode-btn { background: #8e44ad; box-shadow: 0 4px #6c3483; font-size: 12px; padding: 6px 10px; }
+        .mode-btn.active { background: #f39c12; box-shadow: 0 4px #d68910; }
+
+        #status-msg {
+            font-weight: bold;
+            color: #f1c40f;
+            margin: 10px 0;
+            font-size: 14px;
+            min-height: 40px;
+        }
+
+        /* ---- ヒント表示 ---- */
+        .hint-area {
+            font-size: 12px;
+            color: #bdc3c7;
+            margin: 5px 0;
+            min-height: 18px;
+        }
+
+        /* ---- 辞書 ---- */
+        .dictionary-container {
+            max-width: 450px;
+            margin: 0 auto;
+            background: #23313f;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: left;
+            box-sizing: border-box;
+        }
+        .dict-input-row { display: flex; gap: 8px; margin-top: 5px; }
+        .dict-input { flex: 1; padding: 8px; font-size: 16px; border-radius: 5px; border: none; }
+        .dict-add-btn { background: #9b59b6; box-shadow: 0 4px #8e44ad; }
+        .word-tag-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 10px;
+            max-height: 120px;
+            overflow-y: auto;
+            background: #1a252f;
+            padding: 8px;
+            border-radius: 5px;
+        }
+        .word-tag {
+            background: #34495e;
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .word-delete { color: #e74c3c; cursor: pointer; font-weight: bold; }
+
+        /* ---- リザルト ---- */
+        .result-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 100;
+        }
+        .result-box {
+            background: #27ae60;
+            padding: 25px;
+            border-radius: 15px;
+            max-width: 380px;
+            width: 85%;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+        .result-btns { display: flex; gap: 10px; justify-content: center; margin-top: 15px; }
+        .btn-retry { background: #e67e22; }
+        .btn-next { background: #27ae60; border: 2px solid white; }
+
+        /* ---- チュートリアルバナー ---- */
+        .tutorial-banner {
+            background: #1a3a5c;
+            border: 1px solid #3498db;
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
+            font-size: 12px;
+            color: #bdc3c7;
+            text-align: left;
+        }
+        .tutorial-banner strong { color: #3498db; }
+        .close-tutorial { float: right; cursor: pointer; color: #7f8c8d; font-size: 14px; }
+    </style>
+</head>
+<body>
+
+    <h1>🀄️ ひらがな麻雀（自動セーブ版）</h1>
+
+    <div class="game-container">
+        <div class="info-row">
+            <span>山札の残り: <span id="deck-count" class="deck-count">0</span> 文字</span>
+            <span id="score-display">プレイヤー: <b id="player-score">0</b>翻 / CPU: <b id="cpu-score">0</b>翻</span>
+        </div>
+
+        <div id="tutorial-banner" class="tutorial-banner">
+            <span class="close-tutorial" onclick="closeTutorial()">✕</span>
+            <strong>📖 遊び方：</strong>
+            ①ツモ or CPU捨て牌を奪う　②文字をブロックにドラッグ（またはタップ→タップ）で並べる　③5ブロック全部が辞書の言葉になったら「アガリ！」
+        </div>
+
+        <div class="area-title">🤖 CPUの手札</div>
+        <div id="cpu-hand" class="tile-container"></div>
+
+        <div class="area-title">🗑️ みんなの捨て牌</div>
+        <div id="river" class="river"></div>
+
+        <div class="area-title">👤 沙織の手札</div>
+        <div class="player-hand-zone">
+            <div class="hand-row">
+                <div id="block1" class="tile-block"><span class="block-label">3文字①</span></div>
+                <div id="block2" class="tile-block"><span class="block-label">3文字②</span></div>
+            </div>
+            <div class="hand-row">
+                <div id="block3" class="tile-block"><span class="block-label">3文字③</span></div>
+                <div id="block4" class="tile-block"><span class="block-label">3文字④</span></div>
+            </div>
+            <div class="hand-row" style="justify-content: center;">
+                <div id="block5" class="tile-block" style="max-width: 50%;"><span class="block-label">2文字アタマ</span></div>
+            </div>
+        </div>
+
+        <div class="action-zone">
+            <div id="status-msg">あなたの番！ツモするか、光るCPUの捨て牌を奪ってね！</div>
+            <div class="hint-area" id="hint-area"></div>
+            <div class="btn-group">
+                <button id="tsumo-btn" class="tsumo-btn" onclick="playerTsumo()">ツモ</button>
+                <button id="discard-btn" class="discard-btn" onclick="playerDiscard()" disabled>選んだ文字を捨てる</button>
+                <button id="agari-btn" class="agari-btn" onclick="pointerPlayerAgari()" disabled>アガリ判定！</button>
+            </div>
+            <div style="margin-top:8px;">
+                <button id="easy-mode-btn" class="mode-btn" onclick="toggleEasyMode()">🟡 やさしいモード: OFF</button>
+            </div>
+            <div class="area-title" style="margin-top: 10px; text-align:center;">【 ツモった文字 】<span style="font-size:11px; color:#7f8c8d;">（ここからブロックへ移動してね）</span></div>
+            <div id="player-tsumo-spot" class="tile-container"></div>
+        </div>
+    </div>
+
+    <div class="dictionary-container">
+        <div class="area-title" style="padding:0; color:#f1c40f; font-weight:bold;">📘 マイ辞書（自動でスマホにセーブされるよ）</div>
+        <div class="dict-input-row">
+            <input type="text" id="dict-input" class="dict-input" placeholder="ひらがな2〜3文字を入力" maxlength="3">
+            <button class="dict-add-btn" onclick="addWordFromInput()">登録</button>
+        </div>
+        <div id="word-tag-container" class="word-tag-container"></div>
+    </div>
+
+    <div id="result-screen" class="result-overlay">
+        <div class="result-box" id="result-box-element">
+            <h2 id="result-title">🎉 アガリ判定結果</h2>
+            <hr>
+            <div id="result-details" style="text-align: left; font-size: 16px; margin: 15px 0; line-height: 1.6; max-height: 300px; overflow-y: auto;"></div>
+            <div class="result-btns">
+                <button class="btn-retry" onclick="closeResult(false)">もう一度</button>
+                <button id="btn-next" class="btn-next" onclick="closeResult(true)" style="display:none;">次のゲーム</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =============================================
+        // 辞書データ
+        // =============================================
+        const defaultWords = [
+            // あ
+            "あい", "あいこ", "あいす", "あいず", "あいち", "あいて", "あうん", "あえん", "あお", "あおな", "あか", "あがー", "あき", "あきた", "あきち", "あくま", "あくね", "あご", "あこぎ", "あさひ", "あし", "あせも", "あたま", "あな", "あに", "あね", "あわ", "あんこ",
+            // い
+            "いあん", "いいん", "いえ", "いえい", "いおう", "いか", "いかり", "いき", "いぎ", "いけ", "いこう", "いこん", "いちご", "いぬ", "いま", "いも", "いぼ", "いしゃ", "いのち", "いのう", "いた", "いたい", "いち", "いわて",
+            // う
+            "うえ", "うがい", "うきわ", "うこん", "うさぎ", "うし", "うす", "うそ", "うた", "うち", "うてん", "うど", "うどん", "うで", "うま", "うみ", "うめ", "うら", "うり", "うぶげ",
+            // え
+            "えい", "えき", "えさ", "えーす", "えだ", "えだは", "えび", "えら", "えり", "えーる",
+            // お
+            "おい", "おう", "おうぎ", "おか", "おかき", "おかみ", "おかめ", "おかし", "おかん", "おしり", "おすし", "おちゃ", "おでん", "おと", "おとな", "おとめ", "おなか", "おに", "おにく", "おの", "おもて", "おば", "おじ", "おゆ", "おんぷ",
+            // か
+            "かがみ", "かき", "かこ", "かさ", "かじ", "かた", "かち", "かつ", "かど", "かな", "かに", "かね", "かふぇ", "かべ", "かま", "かみ", "かめ", "かめら", "かゆい", "から", "からだ", "かわ", "かん", "からす", "がらす", "がめん",
+            // き
+            "きき", "きく", "きほん", "きむち", "きみ", "きり", "きず", "きせる", "きらい", "きん", "ぎん", "きゃく", "きゃら", "きょか", "きょく", "きょり", "きょん",
+            // く
+            "くく", "くさ", "くし", "くじ", "くすり", "くせ", "くせげ", "くち", "くつ", "くに", "くび", "くま", "くみ", "くもり", "くらく", "くり", "くろ", "くろす", "ぐんま",
+            // け
+            "けあ", "けが", "けーき", "けーす", "けむし", "けむり", "けん",
+            // こ
+            "こい", "こうら", "こおり", "こし", "こと", "ことば", "ことし", "こな", "こね", "この", "こは", "こま", "こめ", "こや", "こーら", "こころ", "ごえん", "ごま", "ごみ", "ごむ", "ごりら", "ごはん", "ごーや",
+            // さ
+            "さか", "さっか", "さき", "さく", "さくら", "さけ", "ささ", "さされ", "さっき", "さとう", "さだめ", "さつ", "さと", "さまー", "さむけ", "さめ", "さや", "さゆ", "さら", "さらだ", "さらみ", "さる", "さわ", "さわー", "さん", "さんま",
+            // し
+            "しお", "しか", "しかん", "しがん", "しき", "しきり", "しけ", "しけん", "しげき", "しげん", "しこ", "しごと", "しし", "しじ", "しじん", "しじみ", "した", "しっち", "しちや", "しつ", "しつけ", "しつど", "しと", "しなの", "しばり", "しびれ", "しぼう", "しま", "しみ", "しも", "しょー", "しょさ", "しらす", "しり", "しりか", "しろ", "しんい", "しんか", "しんき", "しんく", "しんさ", "しんし", "しんじ", "しんり", "しんら", "しんろ", "しんぴ", "しんぷ", "しんぽ", "しない", "じかん", "じかい", "じき", "じく", "じこ", "じしゃ", "じしん", "じどう", "じまん", "じむ", "じゅう", "じぶん", "しっぷ", "しっぽ", "しった", "しっけ", "しっと",
+            // す
+            "すいか", "すかい", "すき", "すきー", "すし", "すす", "すそ", "すてい", "すと", "すな", "すなば", "すね", "すねげ", "すのー", "すばる", "すまい", "すみ", "すみか", "すみれ", "すもう", "すり", "するめ", "すろー", "すわん", "すず", "すずき",
+            // せ
+            "せいい", "せいか", "せいき", "せいし", "せいふ", "せいじ", "せいぶ", "せかい", "せき", "せっく", "せけん", "せさみ", "せせり", "せそう", "せった", "せち", "せつな", "せつど", "せつり", "せなか", "せのび", "せみ", "せり", "せーる", "せれん", "せろん", "せわ", "せん", "せんち", "ぜっく", "ぜん", "ぜんち",
+            // そ
+            "そい", "そうい", "そうこ", "そうり", "そかい", "そーき", "そくど", "そこく", "そご", "そし", "そしき", "そち", "そと", "そなた", "そふ", "そら", "そり", "そんぽ", "そば", "ぞうに",
+            // た
+            "たい", "たこ", "たにん", "たま", "たまご", "たまり", "たら", "たらこ", "たん", "たんご", "たんぼ", "だんご", "だるま",
+            // ち
+            "ちあん", "ちい", "ちえん", "ちか", "ちかん", "ちく", "ちけん", "ちげ", "ちーず", "ちち", "ちぢみ", "ちば", "ちょう", "ちょこ",
+            // つ
+            "つあー", "つえ", "つくえ", "つくし", "つみき", "つみれ", "つめ",
+            // て
+            "てくび", "てま", "てまり", "てら", "てれび", "てんき", "てんぐ", "でんし", "でんき", "でんぱ", "でんわ",
+            // と
+            "とうふ", "とけい", "とちぎ", "とまと", "とない", "とり", "とら", "どあ", "どあい",
+            // な
+            "なか", "ながの", "なく", "なし", "なつめ", "なな", "なみだ", "なまえ", "なまづ", "なまず", "なら", "なや", "なやむ", "なっぱ", "なりた",
+            // に
+            "にく", "にほん", "にんか", "にんき",
+            // ぬ
+            "ぬか", "ぬの", "ぬのじ", "ぬま", "ぬまち", "ぬめり", "ぬりえ",
+            // ね
+            "ねこ", "ねつ", "ねむい", "ねがう", "ねずみ",
+            // の
+            "のど", "のむ", "のう", "のぼせ", "のりと",
+            // は
+            "はい", "はか", "はこ", "はた", "はち", "はな", "はなび", "はは", "はま", "はれ", "はる", "はんこ", "はっぱ", "はねだ", "ぱん", "ぱんだ",
+            // ひ
+            "ひじ", "ひふ", "ひげ", "ひしょ", "ひつじ", "ひと", "ひびれ", "ひろう", "びよう", "びはだ", "びはく", "びねつ", "びーる", "ぴあす", "ぴんく", "ぴゅれ", "ぴざ",
+            // ふ
+            "ふあん", "ふうま", "ふえ", "ふおん", "ふく", "ふくい", "ふけ", "ふこう", "ふし", "ふしぎ", "ふしめ", "ぶし", "ふすま", "ふせい", "ふせん", "ぶっく",
+            // へ
+            "へそ", "へや", "へび", "へっど", "べっど", "べっと", "ぺっと",
+            // ほ
+            "ほうき", "ほこら", "ほっけ", "ほね", "ほん", "ほんき", "ほてり", "ほうじ",
+            // ま
+            "まち", "まっち", "まぢか", "まつげ", "まめ", "まゆげ", "まご", "まり", "まろん", "まや",
+            // み
+            "みかん", "みみ", "みどり", "みらー", "みやぎ",
+            // む
+            "むね", "むねげ",
+            // め
+            "めがね", "めまい", "めろん",
+            // も
+            "もなか", "もも", "もり",
+            // や
+            "やかん", "やくば", "やくし", "やこう", "やり",
+            // ゆ
+            "ゆあか", "ゆあげ", "ゆあび", "ゆあみ", "ゆき", "ゆきみ", "ゆきよ", "ゆくえ", "ゆけつ", "ゆでん", "ゆげ", "ゆば", "ゆび",
+            // よ
+            "よこ", "ようす", "よそう",
+            // ら
+            "らいす", "らいたー", "らん", "らんち", "らんど", "らっぱ", "らむね",
+            // り
+            "りん", "りんご", "りぼん", "りれき", "りーる", "りょう", "りゅう",
+            // る
+            "るあー", "るす", "るっく", "るびー", "るぴー", "るーる",
+            // れ
+            "れい", "れきし", "れたす", "れざー", "ればー", "れもん", "れーる", "れん",
+            // ろ
+            "ろか", "ろっく", "ろーん", "ろんど",
+            // わ
+            "わき", "わきげ", "わっか", "わらう", "わら", "わいん"
+        ];
+
+        // =============================================
+        // 状態変数
+        // =============================================
+        let myDictionary = [];
+        let deck = [];
+        let cpuHand = [];
+        let selectedTile = null;       // 捨て牌選択（ドラッグ非対応環境向け）
+        let tapMoveSrc = null;         // タップ移動の移動元タイル
+        let latestCpuDiscardNode = null;
+        let lastAgariSuccess = false;
+        let playerTotalScore = 0;
+        let cpuTotalScore = 0;
+        let easyMode = false;
+        let cpuTurnLock = false;       // CPU思考中の連打防止
+
+        const initialLetters =
+            "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわんぇ" +
+            "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわんぇ" +
+            "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ" +
+            "がぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ" +
+            "ゃゅょっゃゅょっーーー";
+
+        const blocks = [
+            document.getElementById('block1'),
+            document.getElementById('block2'),
+            document.getElementById('block3'),
+            document.getElementById('block4'),
+            document.getElementById('block5')
+        ];
+        const pTsumoCont = document.getElementById('player-tsumo-spot');
+        const cpuHandCont = document.getElementById('cpu-hand');
+        const riverCont  = document.getElementById('river');
+        const statusMsg  = document.getElementById('status-msg');
+        const hintArea   = document.getElementById('hint-area');
+
+        // =============================================
+        // Sortable（ドラッグ）設定
+        // =============================================
+        const sortableOptions = {
+            group: 'p-tiles',
+            animation: 150,
+            onEnd: () => {
+                clearTapMove();
+                checkTiles();
+                updateBlockHighlights();
+            }
+        };
+        blocks.forEach(b => new Sortable(b, sortableOptions));
+        new Sortable(pTsumoCont, sortableOptions);
+
+        // =============================================
+        // 初期化・辞書
+        // =============================================
+        function loadDictionary() {
+            const saved = localStorage.getItem('hiragana_mahjong_dict');
+            myDictionary = saved
+                ? JSON.parse(saved).filter(w => w.length === 2 || w.length === 3)
+                : [...defaultWords];
+        }
+        function saveDictionary() {
+            localStorage.setItem('hiragana_mahjong_dict', JSON.stringify(myDictionary));
+        }
+
+        function initGame() {
+            loadDictionary();
+            deck = initialLetters.split('').sort(() => Math.random() - 0.5);
+            blocks.forEach(b => {
+                const lbl = b.querySelector('.block-label');
+                b.innerHTML = '';
+                if (lbl) b.appendChild(lbl);
+                b.className = 'tile-block';
+            });
+            pTsumoCont.innerHTML = '';
+            cpuHandCont.innerHTML = '';
+            riverCont.innerHTML = '';
+            cpuHand = [];
+            latestCpuDiscardNode = null;
+            cpuTurnLock = false;
+            selectedTile = null;
+            tapMoveSrc = null;
+            hintArea.innerText = '';
+
+            for (let i = 0; i < 3; i++) createTile(deck.pop(), blocks[0]);
+            for (let i = 0; i < 3; i++) createTile(deck.pop(), blocks[1]);
+            for (let i = 0; i < 3; i++) createTile(deck.pop(), blocks[2]);
+            for (let i = 0; i < 3; i++) createTile(deck.pop(), blocks[3]);
+            createTile(deck.pop(), blocks[4]);
+
+            for (let i = 0; i < 13; i++) cpuHand.push(deck.pop());
+
+            renderCpuHand();
+            renderDictionary();
+            checkTiles();
+            updateBlockHighlights();
+            updateScoreDisplay();
+            statusMsg.innerText = 'あなたの番！ツモするか、光るCPUの捨て牌を奪ってね！';
+        }
+
+        // =============================================
+        // タイル生成
+        // =============================================
+        function createTile(letter, container, isCpu = false) {
+            const tile = document.createElement('div');
+            tile.className = isCpu ? 'tile cpu-tile' : 'tile';
+            tile.innerText = letter;
+            if (!isCpu) {
+                tile.addEventListener('click', () => onTileClick(tile));
+            }
+            container.appendChild(tile);
+            return tile;
+        }
+
+        function renderCpuHand() {
+            cpuHandCont.innerHTML = '';
+            cpuHand.forEach(l => createTile(l, cpuHandCont, true));
+        }
+
+        // =============================================
+        // タップ移動（モバイル向け2タップ方式）
+        // =============================================
+        function onTileClick(tile) {
+            // CPU思考中は操作無効
+            if (cpuTurnLock) return;
+
+            // タップ移動の移動先として使う（ブロック内タイル→そのブロックへ移動）
+            if (tapMoveSrc && tapMoveSrc !== tile) {
+                const destContainer = tile.parentNode;
+                moveTileToContainer(tapMoveSrc, destContainer, tile);
+                clearTapMove();
+                checkTiles();
+                updateBlockHighlights();
+                return;
+            }
+
+            const totalTiles = countPlayerTiles();
+
+            // 捨て牌選択モード（14枚持ち）
+            if (totalTiles >= 14) {
+                if (selectedTile === tile) {
+                    clearSelected();
+                } else {
+                    clearSelected();
+                    clearTapMove();
+                    selectedTile = tile;
+                    tile.classList.add('selected');
+                }
+                return;
+            }
+
+            // タップ移動モード（13枚以下：移動元を選択）
+            if (tapMoveSrc === tile) {
+                clearTapMove();
+            } else {
+                clearSelected();
+                clearTapMove();
+                tapMoveSrc = tile;
+                tile.classList.add('tap-target');
+                hintArea.innerText = '移動先のブロックをタップしてね（またはここへドラッグ）';
+            }
+        }
+
+        // ブロック自体をタップしたとき（タップ移動の移動先）
+        blocks.forEach((b, idx) => {
+            b.addEventListener('click', (e) => {
+                if (cpuTurnLock) return;
+                if (e.target === b || e.target.classList.contains('block-label')) {
+                    if (tapMoveSrc) {
+                        moveTileToContainer(tapMoveSrc, b, null);
+                        clearTapMove();
+                        checkTiles();
+                        updateBlockHighlights();
+                    }
+                }
+            });
+        });
+        pTsumoCont.addEventListener('click', (e) => {
+            if (cpuTurnLock) return;
+            if (e.target === pTsumoCont) {
+                if (tapMoveSrc) {
+                    moveTileToContainer(tapMoveSrc, pTsumoCont, null);
+                    clearTapMove();
+                    checkTiles();
+                    updateBlockHighlights();
+                }
+            }
+        });
+
+        function moveTileToContainer(tile, container, beforeTile) {
+            if (beforeTile) {
+                container.insertBefore(tile, beforeTile);
+            } else {
+                container.appendChild(tile);
+            }
+        }
+
+        function clearSelected() {
+            if (selectedTile) {
+                selectedTile.classList.remove('selected');
+                selectedTile = null;
+            }
+        }
+        function clearTapMove() {
+            if (tapMoveSrc) {
+                tapMoveSrc.classList.remove('tap-target');
+                tapMoveSrc = null;
+                hintArea.innerText = '';
+            }
+        }
+
+        // =============================================
+        // プレイヤー操作
+        // =============================================
+        function playerTsumo() {
+            if (cpuTurnLock) return;
+            if (deck.length === 0) { ryukyoku(); return; }
+            clearLatestDiscardEffect();
+            clearSelected();
+            clearTapMove();
+            createTile(deck.pop(), pTsumoCont);
+            statusMsg.innerText = '言葉が完成していれば「アガリ判定！」、不要な牌を選んで「捨てる」を押してね';
+            checkTiles();
+            updateBlockHighlights();
+        }
+
+        function stealCpuTile() {
+            if (cpuTurnLock) return;
+            if (!latestCpuDiscardNode) return;
+            const letter = latestCpuDiscardNode.innerText;
+            riverCont.removeChild(latestCpuDiscardNode);
+            clearLatestDiscardEffect();
+            createTile(letter, pTsumoCont);
+            statusMsg.innerText = 'CPUの捨て牌を奪いました！';
+            checkTiles();
+            updateBlockHighlights();
+        }
+
+        function clearLatestDiscardEffect() {
+            if (latestCpuDiscardNode) {
+                latestCpuDiscardNode.className = 'tile';
+                latestCpuDiscardNode.onclick = null;
+                latestCpuDiscardNode = null;
+            }
+        }
+
+        function playerDiscard() {
+            if (cpuTurnLock) return;
+            if (!selectedTile) {
+                statusMsg.innerText = '⚠️ 捨てる文字をタップして選んでね！';
+                return;
+            }
+            const letter = selectedTile.innerText;
+            selectedTile.parentNode.removeChild(selectedTile);
+            selectedTile = null;
+
+            createTile(letter, riverCont);
+            checkTiles();
+            updateBlockHighlights();
+
+            statusMsg.innerText = 'CPUが考えています...';
+            cpuTurnLock = true;
+            document.getElementById('tsumo-btn').disabled = true;
+            document.getElementById('discard-btn').disabled = true;
+            document.getElementById('agari-btn').disabled = true;
+            setTimeout(cpuTurn, 1200);
+        }
+
+        // =============================================
+        // CPUターン（改良版AI）
+        // =============================================
+        function cpuTurn() {
+            if (deck.length === 0) { ryukyoku(); return; }
+
+            cpuHand.push(deck.pop());
+            renderCpuHand();
+
+            // CPUアガリ判定
+            if (checkCpuAgari()) return;
+
+            setTimeout(() => {
+                // 重複している文字を優先的に捨てる
+                const discardIndex = cpuChooseDiscard();
+                const letter = cpuHand.splice(discardIndex, 1)[0];
+
+                const tileNode = createTile(letter, riverCont);
+                tileNode.className = 'tile latest-discard';
+                tileNode.onclick = stealCpuTile;
+                latestCpuDiscardNode = tileNode;
+
+                renderCpuHand();
+                cpuTurnLock = false;
+                statusMsg.innerText = 'あなたの番！ツモするか、光るCPUの捨て牌を奪ってね！';
+                checkTiles();
+                updateBlockHighlights();
+            }, 1000);
+        }
+
+        // CPU：重複文字を優先的に捨てる
+        function cpuChooseDiscard() {
+            const freq = {};
+            cpuHand.forEach((l, i) => { freq[l] = (freq[l] || []).concat(i); });
+            // 3枚以上重複しているものを優先
+            for (const [l, idxs] of Object.entries(freq)) {
+                if (idxs.length >= 3) return idxs[idxs.length - 1];
+            }
+            // 次に2枚重複
+            for (const [l, idxs] of Object.entries(freq)) {
+                if (idxs.length >= 2) return idxs[idxs.length - 1];
+            }
+            // ランダム
+            return Math.floor(Math.random() * cpuHand.length);
+        }
+
+        // CPUアガリ判定（簡易版：辞書マッチ）
+        function checkCpuAgari() {
+            if (cpuHand.length < 13) return false;
+            const hand = [...cpuHand];
+            // 2文字アタマ候補を全探索
+            for (let i = 0; i < hand.length; i++) {
+                for (let j = i + 1; j < hand.length; j++) {
+                    const head = hand[i] + hand[j];
+                    if (!myDictionary.includes(head)) continue;
+                    const rest = hand.filter((_, k) => k !== i && k !== j);
+                    if (rest.length === 12 && canFormFourWords(rest)) {
+                        cpuWin(hand);
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        function canFormFourWords(letters) {
+            if (letters.length === 0) return true;
+            for (let i = 0; i < letters.length; i++) {
+                for (let j = i + 1; j < letters.length; j++) {
+                    for (let k = j + 1; k < letters.length; k++) {
+                        const word = letters[i] + letters[j] + letters[k];
+                        if (myDictionary.includes(word)) {
+                            const rest = letters.filter((_, idx) => idx !== i && idx !== j && idx !== k);
+                            if (canFormFourWords(rest)) return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function cpuWin(hand) {
+            cpuTurnLock = true;
+            cpuTotalScore += 1;
+            updateScoreDisplay();
+            showResult(false, 'cpu', hand);
+        }
+
+        // =============================================
+        // プレイヤーアガリ判定
+        // =============================================
+        function pointerPlayerAgari() {
+            if (cpuTurnLock) return;
+            const words = blocks.map(b =>
+                Array.from(b.children)
+                    .filter(el => el.classList.contains('tile'))
+                    .map(el => el.innerText)
+                    .join('')
+            );
+
+            let allValid = true;
+            let detailHtml = '<strong>【 マイ辞書での判定結果 】</strong><br><br>';
+
+            words.forEach((w, i) => {
+                const needed = i === 4 ? 2 : 3;
+                if (w.length !== needed) {
+                    detailHtml += `❌ 「${w || '空欄'}」: 文字数が違います（${needed}文字必要）<br>`;
+                    allValid = false;
+                } else if (myDictionary.includes(w)) {
+                    detailHtml += `✅ 「${w}」: 辞書に登録されています！<br>`;
+                } else if (easyMode) {
+                    detailHtml += `🟡 「${w}」: 辞書にない言葉ですが、やさしいモードで続行<br>`;
+                } else {
+                    detailHtml += `❌ 「${w}」: 辞書に登録されていません<br>`;
+                    allValid = false;
+                }
+            });
+
+            if (allValid) {
+                let han = easyMode ? 0 : 1;
+                const yakuList = easyMode ? [] : ['・全通（すべての言葉が辞書に一致） : 1翻'];
+
+                if (words[4].length === 2 && words[4][0] === words[4][1]) {
+                    han += 2;
+                    yakuList.push('・アタマ揃い（2文字が同じ） : 2翻');
+                }
+                // 全ブロックが同じ文字始まり
+                const heads = words.slice(0, 4).map(w => w[0]);
+                if (heads.every(h => h === heads[0])) {
+                    han += 1;
+                    yakuList.push('・頭揃い（全言葉が同じ文字で始まる） : 1翻');
+                }
+
+                playerTotalScore += han;
+                updateScoreDisplay();
+                detailHtml += `<hr style="border-color:rgba(255,255,255,0.3)"><strong>【 成立した役 】</strong><br>${yakuList.join('<br>') || 'なし'}<br><hr style="border-color:rgba(255,255,255,0.3)"><strong>合計: ${han} 翻！ おめでとう！</strong>`;
+                showResult(true, 'player', words, detailHtml);
+            } else {
+                showResult(false, 'player', words, detailHtml);
+            }
+        }
+
+        // =============================================
+        // 流局処理
+        // =============================================
+        function ryukyoku() {
+            cpuTurnLock = true;
+            const resultBox = document.getElementById('result-box-element');
+            const resultTitle = document.getElementById('result-title');
+            resultBox.style.background = '#7f8c8d';
+            resultTitle.innerText = '🌊 流局（りゅうきょく）';
+            document.getElementById('result-details').innerHTML =
+                '山札がなくなりました！<br>誰もアガれずに引き分けです。<br><br>' +
+                `<strong>現在のスコア　プレイヤー: ${playerTotalScore}翻 / CPU: ${cpuTotalScore}翻</strong>`;
+            document.getElementById('btn-next').style.display = 'inline-block';
+            document.getElementById('btn-next').innerText = '次のゲーム';
+            lastAgariSuccess = false;
+            document.getElementById('result-screen').style.display = 'flex';
+        }
+
+        // =============================================
+        // 結果表示
+        // =============================================
+        function showResult(isPlayerWin, winner, data, detailHtml = '') {
+            const resultBox = document.getElementById('result-box-element');
+            const resultTitle = document.getElementById('result-title');
+            lastAgariSuccess = isPlayerWin && winner === 'player';
+
+            if (winner === 'cpu') {
+                resultBox.style.background = '#c0392b';
+                resultTitle.innerText = '🤖 CPUがアガりました！';
+                document.getElementById('result-details').innerHTML =
+                    `CPUの手牌: 【 ${data.join(' ')} 】<br><br>` +
+                    `<strong>現在のスコア　プレイヤー: ${playerTotalScore}翻 / CPU: ${cpuTotalScore}翻</strong>`;
+            } else if (isPlayerWin) {
+                resultBox.style.background = '#27ae60';
+                resultTitle.innerText = '🎉 ＼アガリ成立ーーッ／';
+                document.getElementById('result-details').innerHTML = detailHtml;
+            } else {
+                resultBox.style.background = '#c0392b';
+                resultTitle.innerText = 'ぬか喜び（チョンボ）';
+                document.getElementById('result-details').innerHTML =
+                    detailHtml + `<hr style="border-color:rgba(255,255,255,0.3)"><strong>辞書にない言葉があるか、文字数が違います。<br>並び替えるか、辞書に登録してみてね！</strong>`;
+            }
+
+            const btnNext = document.getElementById('btn-next');
+            if (winner === 'cpu' || isPlayerWin) {
+                btnNext.style.display = 'inline-block';
+                btnNext.innerText = '次のゲーム';
+            } else {
+                btnNext.style.display = 'none';
+            }
+            document.getElementById('result-screen').style.display = 'flex';
+        }
+
+        function closeResult(startNext) {
+            document.getElementById('result-screen').style.display = 'none';
+            if (startNext) {
+                initGame();
+            } else {
+                cpuTurnLock = false;
+                statusMsg.innerText = 'あなたの番！ツモするか、オレンジの捨て牌を奪ってね！';
+                checkTiles();
+            }
+        }
+
+        // =============================================
+        // ブロックのリアルタイムハイライト
+        // =============================================
+        function updateBlockHighlights() {
+            blocks.forEach((b, i) => {
+                const needed = i === 4 ? 2 : 3;
+                const tiles = Array.from(b.children).filter(el => el.classList.contains('tile'));
+                const word = tiles.map(t => t.innerText).join('');
+                b.classList.remove('valid-block', 'invalid-block');
+                if (word.length === needed) {
+                    if (myDictionary.includes(word)) {
+                        b.classList.add('valid-block');
+                    } else if (!easyMode) {
+                        b.classList.add('invalid-block');
+                    }
+                }
+            });
+        }
+
+        // =============================================
+        // ボタン状態管理
+        // =============================================
+        function countPlayerTiles() {
+            let n = pTsumoCont.children.length;
+            blocks.forEach(b => {
+                n += Array.from(b.children).filter(el => el.classList.contains('tile')).length;
+            });
+            return n;
+        }
+
+        function checkTiles() {
+            const count = deck.length;
+            const deckEl = document.getElementById('deck-count');
+            deckEl.innerText = count;
+            deckEl.className = 'deck-count' + (count <= 10 ? ' warn' : '');
+
+            const total = countPlayerTiles();
+            const locked = cpuTurnLock;
+
+            document.getElementById('tsumo-btn').disabled  = locked || total >= 14;
+            document.getElementById('discard-btn').disabled = locked || total < 14;
+            document.getElementById('agari-btn').disabled   = locked || total < 14;
+
+            if (total < 14) clearSelected();
+        }
+
+        // =============================================
+        // やさしいモード
+        // =============================================
+        function toggleEasyMode() {
+            easyMode = !easyMode;
+            const btn = document.getElementById('easy-mode-btn');
+            btn.innerText = easyMode ? '🟢 やさしいモード: ON' : '🟡 やさしいモード: OFF';
+            btn.classList.toggle('active', easyMode);
+            updateBlockHighlights();
+        }
+
+        // =============================================
+        // スコア表示
+        // =============================================
+        function updateScoreDisplay() {
+            document.getElementById('player-score').innerText = playerTotalScore;
+            document.getElementById('cpu-score').innerText = cpuTotalScore;
+        }
+
+        // =============================================
+        // チュートリアル
+        // =============================================
+        function closeTutorial() {
+            document.getElementById('tutorial-banner').style.display = 'none';
+            localStorage.setItem('tutorial_closed', '1');
+        }
+        if (localStorage.getItem('tutorial_closed') === '1') {
+            document.getElementById('tutorial-banner').style.display = 'none';
+        }
+
+        // =============================================
+        // 辞書UI
+        // =============================================
+        function renderDictionary() {
+            const container = document.getElementById('word-tag-container');
+            container.innerHTML = '';
+            myDictionary.forEach((word, index) => {
+                const tag = document.createElement('div');
+                tag.className = 'word-tag';
+                tag.innerHTML = `<span>${word}</span><span class="word-delete" onclick="deleteWord(${index})">×</span>`;
+                container.appendChild(tag);
+            });
+        }
+
+        function addWordFromInput() {
+            const input = document.getElementById('dict-input');
+            const word = input.value.trim();
+            if (word.length < 2 || word.length > 3) { alert('2文字または3文字の言葉を入力してね！'); return; }
+            if (myDictionary.includes(word)) { alert('その言葉はもう登録されているよ！'); return; }
+            myDictionary.push(word);
+            saveDictionary();
+            input.value = '';
+            renderDictionary();
+            updateBlockHighlights();
+        }
+
+        function deleteWord(index) {
+            myDictionary.splice(index, 1);
+            saveDictionary();
+            renderDictionary();
+            updateBlockHighlights();
+        }
+
+        // =============================================
+        // 起動
+        // =============================================
+        initGame();
+    </script>
+</body>
+</html>
